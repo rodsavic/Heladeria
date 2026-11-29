@@ -1,7 +1,10 @@
 from datetime import date
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import TestCase, override_settings
+from django.urls import reverse
+from django.utils import timezone
 
 from apps.clientes.models import Cliente
 from apps.configuracion.models import ConfiguracionEmpresa
@@ -189,3 +192,95 @@ class PantallasAlquileresTest(DatosContratoMixin, TestCase):
             [(c.descripcion, c.monto) for c in self.contrato.conceptos.all()],
             [("Alquiler Local 3 - {periodo}", 3_520_000), ("Alquiler vivienda", 2_100_000), ("Expensas", 200_000)],
         )
+
+
+class FacturasEmitidasAlquileresTest(DatosContratoMixin, TestCase):
+    """Las facturas de alquiler se gestionan desde la pantalla de facturar."""
+
+    def setUp(self):
+        super().setUp()
+        usuario = get_user_model().objects.create_superuser("admin", "admin@example.com", "clave")
+        self.client.force_login(usuario)
+        self.factura = facturar_contrato(self.contrato, date(2026, 10, 1), self.configuracion, 1, self.tipo_pago)
+        self.url_periodo = "/alquileres/facturar/?anio=2026&mes=10"
+
+    def test_listado_de_ventas_no_incluye_alquileres(self):
+        fecha = timezone.localdate(self.factura.id_venta.fecha_venta)
+        respuesta = self.client.get(reverse("ventas:ventas", args=[fecha.isoformat()]))
+        self.assertNotIn(self.factura.id_venta, list(respuesta.context["ventas_por_pagina"]))
+        self.assertEqual(respuesta.context["total_ventas"], 0)
+        historial = self.client.get(reverse("ventas:ventas_historial"))
+        self.assertEqual(len(historial.context["ventas_agrupadas"]), 0)
+
+    def test_pantalla_facturar_muestra_acciones_de_la_factura(self):
+        respuesta = self.client.get(self.url_periodo)
+        self.assertContains(respuesta, reverse("factura:detalle_factura", args=[self.factura.id_factura]))
+        self.assertContains(respuesta, f'id="anular_{self.factura.id_factura}"')
+
+    @override_settings(FACTURASEND_API_KEY="clave")
+    def test_panel_de_correo_en_pantalla_facturar(self):
+        self.configuracion.facturasend_url = "https://facturasend.test"
+        self.configuracion.save()
+        self.factura.cdc = "0" * 44
+        self.factura.estado_sifen = Factura.ESTADO_SIFEN_APROBADO
+        self.factura.save()
+
+        with patch("apps.alquileres.views.consultar_envios_email", return_value=([], None)) as consulta:
+            respuesta = self.client.get(self.url_periodo)
+            self.assertContains(respuesta, reverse("factura:kude_factura", args=[self.factura.id_factura]))
+            self.assertNotContains(respuesta, "Reenviar por correo")
+            consulta.assert_not_called()
+
+            respuesta = self.client.get(f"{self.url_periodo}&correos={self.factura.id_factura}")
+            self.assertContains(respuesta, "Reenviar por correo")
+            consulta.assert_called_once()
+
+        siguiente = f"{self.url_periodo}&correos={self.factura.id_factura}"
+        with patch("apps.factura.views.reenviar_email", return_value=(True, "Correo reenviado.")):
+            respuesta = self.client.post(
+                reverse("factura:reenviar_email_factura", args=[self.factura.id_factura]),
+                {"email": "", "next": siguiente},
+            )
+        self.assertRedirects(respuesta, siguiente, fetch_redirect_response=False)
+
+    def test_anular_vuelve_a_facturar_y_libera_el_periodo(self):
+        respuesta = self.client.post(
+            reverse("factura:anular_factura", args=[self.factura.id_venta_id]),
+            {"next": self.url_periodo},
+        )
+        self.assertRedirects(respuesta, self.url_periodo, fetch_redirect_response=False)
+        self.factura.refresh_from_db()
+        self.assertEqual(self.factura.estado, Factura.ESTADO_ANULADA)
+        self.assertEqual(self.client.get(self.url_periodo).context["pendientes"], 1)
+
+    def test_next_externo_se_ignora(self):
+        respuesta = self.client.post(
+            reverse("factura:anular_factura", args=[self.factura.id_venta_id]),
+            {"next": "https://otro-sitio.com/"},
+        )
+        self.assertRedirects(respuesta, reverse("ventas:ventas"), fetch_redirect_response=False)
+
+    def test_detalle_de_factura_vuelve_al_periodo(self):
+        respuesta = self.client.get(reverse("factura:detalle_factura", args=[self.factura.id_factura]))
+        self.assertEqual(respuesta.context["url_volver"], self.url_periodo)
+
+    def test_dashboard_y_reporte_no_suman_alquileres(self):
+        from django.contrib.auth.models import Group
+
+        from apps.dashboard.reportes import obtener_datos_reporte
+
+        usuario = get_user_model().objects.get(username="admin")
+        usuario.groups.add(Group.objects.create(name="ADMIN"))
+        hoy = timezone.localdate(self.factura.id_venta.fecha_venta).isoformat()
+
+        datos = self.client.get(reverse("dashboard:dashboard_data"), {"start": hoy, "end": hoy}).json()
+        self.assertEqual(datos["summary"]["salesCount"], 0)
+        self.assertEqual(datos["summary"]["totalSales"], 0)
+        self.assertEqual(datos["paymentTypes"]["data"], [])
+        productos = self.client.get(reverse("dashboard:top_products"), {"start": hoy, "end": hoy}).json()
+        clientes = self.client.get(reverse("dashboard:customer_stats"), {"start": hoy, "end": hoy}).json()
+        self.assertNotIn("Servicio de alquiler", str(productos))
+        self.assertNotIn("Juan", str(clientes))
+
+        fecha = timezone.localdate(self.factura.id_venta.fecha_venta)
+        self.assertEqual(obtener_datos_reporte(fecha, fecha).ventas, [])

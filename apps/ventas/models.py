@@ -78,3 +78,9 @@ class VentaTipoDePago(models.Model):
 
     def __str__(self):
         return super().__str__()
+
+
+# Las ventas generadas por los contratos de alquiler se gestionan (y facturan)
+# desde Alquileres > Facturar: no forman parte del listado de ventas ni de los
+# totales del dashboard.
+SIN_ALQUILERES = {'factura_alquiler__isnull': True}

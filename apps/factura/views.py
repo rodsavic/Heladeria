@@ -8,8 +8,10 @@ from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
+from apps.alquileres.models import FacturaAlquiler
 from apps.clientes.models import Cliente
 from apps.configuracion.models import ConfiguracionEmpresa
 from apps.factura.correo_respaldo import enviar_factura_gmail, gmail_configurado
@@ -162,6 +164,17 @@ def emitirFacturaAgrupadaView(request):
     return render(request, 'factura/emitir_factura_agrupada.html', context=context)
 
 
+def _url_retorno(request, por_defecto):
+    """Pantalla a la que se vuelve tras una accion: el campo `next` del
+    formulario (ej. la facturacion de alquileres) o `por_defecto`."""
+    destino = request.POST.get('next') or request.GET.get('next')
+    if destino and url_has_allowed_host_and_scheme(
+        destino, allowed_hosts={request.get_host()}, require_https=request.is_secure()
+    ):
+        return destino
+    return por_defecto
+
+
 def _configuracion_facturasend():
     """Devuelve la ConfiguracionEmpresa si FacturaSend esta configurado, si no None."""
     configuracion = ConfiguracionEmpresa.objects.first()
@@ -175,10 +188,11 @@ def _configuracion_facturasend():
 @require_POST
 def anularFacturaView(request, id_venta):
     venta = get_object_or_404(Venta, id_venta=id_venta)
+    volver = _url_retorno(request, reverse('ventas:ventas'))
     factura = Factura.objects.de_venta(venta).filter(estado=Factura.ESTADO_EMITIDA).first()
     if not factura:
         messages.warning(request, 'No existe una factura emitida para anular en esta venta.')
-        return redirect('ventas:ventas')
+        return redirect(volver)
 
     configuracion = _configuracion_facturasend()
     mensaje_fs = ''
@@ -196,7 +210,7 @@ def anularFacturaView(request, id_venta):
                 f'La factura {factura.nro_factura} todavía espera respuesta de SIFEN. '
                 'Podrá anularla cuando sea aprobada o rechazada.'
             )
-            return redirect('ventas:ventas')
+            return redirect(volver)
 
         if factura.estado_sifen in ESTADOS_SIFEN_APROBADOS:
             # Aprobada: se cancela (maximo 48 hs). Si SIFEN no la cancela, la
@@ -204,7 +218,7 @@ def anularFacturaView(request, id_venta):
             ok, mensaje_fs = cancelar_documento(factura, configuracion, motivo=motivo)
             if not ok:
                 messages.error(request, f'No se pudo anular la factura {factura.nro_factura}: {mensaje_fs}')
-                return redirect('ventas:ventas')
+                return redirect(volver)
         else:
             # Nunca aprobada (no enviada o rechazada): el numero queda sin uso
             # en el timbrado y se debe inutilizar.
@@ -227,7 +241,7 @@ def anularFacturaView(request, id_venta):
     else:
         messages.success(request, f'Factura {factura.nro_factura} anulada correctamente.')
 
-    return redirect('ventas:ventas')
+    return redirect(volver)
 
 
 @login_required(login_url='/')
@@ -280,7 +294,9 @@ def reenviarEmailFacturaView(request, id_factura):
         messages.success(request, mensaje_fs)
     else:
         messages.error(request, f'No se pudo reenviar el correo: {mensaje_fs}')
-    return redirect(f"{reverse('factura:detalle_factura', args=[factura.id_factura])}?correos=1")
+    return redirect(_url_retorno(
+        request, f"{reverse('factura:detalle_factura', args=[factura.id_factura])}?correos=1"
+    ))
 
 
 @login_required(login_url='/')
@@ -300,7 +316,9 @@ def enviarEmailGmailFacturaView(request, id_factura):
         messages.success(request, mensaje)
     else:
         messages.error(request, f'No se pudo enviar el correo por Gmail: {mensaje}')
-    return redirect(f"{reverse('factura:detalle_factura', args=[factura.id_factura])}?correos=1")
+    return redirect(_url_retorno(
+        request, f"{reverse('factura:detalle_factura', args=[factura.id_factura])}?correos=1"
+    ))
 
 
 @login_required(login_url='/')
@@ -339,7 +357,16 @@ def detalleFacturaView(request, id_factura):
     if ver_correos:
         envios_email, error_envios = consultar_envios_email(factura, configuracion)
 
+    # Las facturas de contratos de alquiler no figuran en el listado de
+    # ventas: se vuelve a la facturacion del periodo correspondiente.
+    url_volver = reverse('ventas:ventas')
+    factura_alquiler = FacturaAlquiler.objects.filter(id_venta=venta).first()
+    if factura_alquiler:
+        periodo = factura_alquiler.periodo
+        url_volver = f"{reverse('alquileres:facturar')}?anio={periodo.year}&mes={periodo.month}"
+
     context = {
+        'url_volver': url_volver,
         'factura': factura,
         'venta': venta,
         'cliente': factura.cliente,

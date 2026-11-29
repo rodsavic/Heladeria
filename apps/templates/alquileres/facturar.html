@@ -92,16 +92,102 @@
                     </div>
                     {% endif %}
                     {% if fila.facturado %}
-                    <div>
+                    <div class="d-flex flex-wrap align-items-center gap-1">
                         <span class="badge bg-success">Facturado</span>
                         {% if fila.factura %}
-                        <a href="{% url 'factura:detalle_factura' fila.factura.id_factura %}" class="btn btn-secondary btn-sm">
+                        {% if fila.factura.cdc %}
+                        <span class="badge {% if fila.correo %}bg-primary{% elif fila.sifen_pendiente %}bg-warning text-dark{% else %}bg-danger{% endif %}"
+                              title="Estado en SIFEN">SIFEN: {{ fila.factura.get_estado_sifen_display }}</span>
+                        {% endif %}
+                        <a href="{% url 'factura:detalle_factura' fila.factura.id_factura %}" class="btn btn-secondary btn-sm"
+                           title="Ver factura">
                             <i class="bi bi-file-earmark-text"></i> {{ fila.factura.nro_factura }}
                         </a>
+                        {% if facturasend_activo and fila.factura.cdc %}
+                        <a href="{% url 'factura:kude_factura' fila.factura.id_factura %}" target="_blank" class="btn btn-crear btn-sm"
+                           title="Ver KuDE (PDF)">
+                            <i class="bi bi-filetype-pdf"></i> KuDE
+                        </a>
+                        {% endif %}
+                        {% if fila.correo %}
+                        {% if fila.correo.abierto %}
+                        <a href="{{ url_periodo }}" class="btn btn-limpiar btn-sm active" title="Ocultar envío por correo">
+                            <i class="bi bi-envelope-open"></i> Correo
+                        </a>
+                        {% else %}
+                        <a href="{{ url_periodo }}&correos={{ fila.factura.id_factura }}#panel_correo_{{ fila.factura.id_factura }}"
+                           class="btn btn-limpiar btn-sm" title="Enviar por correo y ver envíos">
+                            <i class="bi bi-envelope"></i> Correo
+                        </a>
+                        {% endif %}
+                        {% endif %}
+                        {% if perms.factura.change_factura %}
+                        <button type="submit" form="anular_{{ fila.factura.id_factura }}" class="btn btn-cancelar btn-sm"
+                                title="Anular factura">
+                            <i class="bi bi-file-earmark-x"></i>
+                        </button>
+                        {% endif %}
                         {% endif %}
                     </div>
                     {% endif %}
                 </div>
+
+                {% if fila.correo.abierto %}
+                <div class="border-top mt-3 pt-3" id="panel_correo_{{ fila.factura.id_factura }}">
+                    <h6 class="mb-2">Envío por correo</h6>
+                    <div class="row g-2 align-items-end mb-3">
+                        <div class="col-sm">
+                            <label for="email_{{ fila.factura.id_factura }}" class="form-label small mb-1">
+                                Destino (vacío = correo del cliente{% if fila.contrato.id_cliente.correo %}: {{ fila.contrato.id_cliente.correo }}{% endif %})
+                            </label>
+                            <input type="text" class="form-control form-control-sm" name="email" id="email_{{ fila.factura.id_factura }}"
+                                   form="correo_{{ fila.factura.id_factura }}" placeholder="otro@correo.com, copia@correo.com">
+                        </div>
+                        <div class="col-sm-auto">
+                            <button type="submit" form="correo_{{ fila.factura.id_factura }}" class="btn btn-crear btn-sm">
+                                Reenviar por correo
+                            </button>
+                            {% if gmail_activo %}
+                            <button type="submit" form="correo_{{ fila.factura.id_factura }}" class="btn btn-secondary btn-sm"
+                                    formaction="{% url 'factura:enviar_email_gmail_factura' fila.factura.id_factura %}"
+                                    title="Envía el KuDE y el XML desde la cuenta de Gmail propia, sin usar el correo de FacturaSend">
+                                Enviar por Gmail (respaldo)
+                            </button>
+                            {% endif %}
+                        </div>
+                    </div>
+                    {% if fila.factura.fecha_email_respaldo %}
+                    <p class="text-muted small mb-2">Último envío por Gmail: {{ fila.factura.fecha_email_respaldo|date:"d/m/Y H:i" }}</p>
+                    {% endif %}
+                    {% if fila.correo.error %}
+                    <div class="alert alert-warning py-2 small mb-0">No se pudo consultar el historial: {{ fila.correo.error }}</div>
+                    {% elif fila.correo.envios %}
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle mb-0 small">
+                            <thead>
+                                <tr><th>Fecha</th><th>Destinatario</th><th>Asunto</th><th>Resultado</th></tr>
+                            </thead>
+                            <tbody>
+                                {% for envio in fila.correo.envios %}
+                                <tr>
+                                    <td>{{ envio.fecha|date:"d/m/Y H:i" }}</td>
+                                    <td>{{ envio.destinatario }}{% if envio.copia %}<br><small class="text-muted">CC: {{ envio.copia }}</small>{% endif %}</td>
+                                    <td>{{ envio.asunto }}</td>
+                                    <td title="{{ envio.respuesta }}">
+                                        {% if envio.exitoso %}<span class="badge bg-success">Enviado</span>
+                                        {% elif envio.exitoso is False %}<span class="badge bg-danger">Falló</span>
+                                        {% else %}<span class="badge bg-secondary">Sin confirmar</span>{% endif %}
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% else %}
+                    <p class="text-muted small mb-0">FacturaSend todavía no registra envíos de correo para esta factura.</p>
+                    {% endif %}
+                </div>
+                {% endif %}
 
                 {% if not fila.facturado %}
                 <div class="table-responsive mt-2">
@@ -150,6 +236,26 @@
             </div>
             {% endif %}
         </form>
+
+        {% comment %}Acciones sobre facturas emitidas: los formularios van fuera del de
+        emision (no se pueden anidar) y los botones los usan con form="...".{% endcomment %}
+        {% for fila in filas %}
+        {% if fila.factura %}
+        {% if perms.factura.change_factura %}
+        <form method="post" action="{% url 'factura:anular_factura' fila.factura.id_venta_id %}" id="anular_{{ fila.factura.id_factura }}"
+              data-confirm="¿Deseas anular la factura {{ fila.factura.nro_factura }} de {{ fila.contrato.descripcion }}? El período quedará pendiente de facturar.">
+            {% csrf_token %}
+            <input type="hidden" name="next" value="{{ url_periodo }}">
+        </form>
+        {% endif %}
+        {% if fila.correo.abierto %}
+        <form method="post" action="{% url 'factura:reenviar_email_factura' fila.factura.id_factura %}" id="correo_{{ fila.factura.id_factura }}">
+            {% csrf_token %}
+            <input type="hidden" name="next" value="{{ url_periodo }}&correos={{ fila.factura.id_factura }}#panel_correo_{{ fila.factura.id_factura }}">
+        </form>
+        {% endif %}
+        {% endif %}
+        {% endfor %}
     </div>
 </div>
 <script>
