@@ -7,7 +7,13 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
 from apps.configuracion.models import ConfiguracionEmpresa
+from apps.factura.correo_respaldo import gmail_configurado
 from apps.factura.emision import enviar_si_corresponde
+from apps.factura.facturasend_service import (
+    ESTADOS_SIFEN_APROBADOS,
+    ESTADOS_SIFEN_PENDIENTES,
+    consultar_envios_email,
+)
 from apps.factura.models import Factura
 from apps.tipo_pago.models import TipoPago
 
@@ -155,14 +161,27 @@ def facturarAlquileresView(request):
                 messages.warning(request, f"{contrato.descripcion}: {mensaje}")
         return redirect(f"{request.path}?anio={anio}&mes={mes}")
 
+    facturasend_activo = bool(configuracion.facturasend_url and configuracion.facturasend_api_key)
+    # El historial de correos se consulta a FacturaSend solo para la factura
+    # pedida (?correos=<id_factura>), para no demorar la pantalla.
+    correos_de = request.GET.get("correos", "")
+
     filas = []
     for contrato, periodo, facturado in contratos_del_periodo(anio, mes):
         conceptos = [] if facturado else conceptos_a_facturar(contrato)
+        factura = facturado.id_venta.factura_set.filter(estado=Factura.ESTADO_EMITIDA).first() if facturado else None
+        correo = None
+        if factura and facturasend_activo and factura.estado_sifen in ESTADOS_SIFEN_APROBADOS:
+            correo = {"abierto": correos_de == str(factura.id_factura), "envios": [], "error": None}
+            if correo["abierto"]:
+                correo["envios"], correo["error"] = consultar_envios_email(factura, configuracion)
         filas.append({
             "contrato": contrato,
             "periodo": contrato.etiqueta_periodo(periodo),
             "facturado": facturado,
-            "factura": facturado.id_venta.factura_set.filter(estado=Factura.ESTADO_EMITIDA).first() if facturado else None,
+            "factura": factura,
+            "sifen_pendiente": bool(factura and factura.estado_sifen in ESTADOS_SIFEN_PENDIENTES),
+            "correo": correo,
             "conceptos": [
                 {
                     "concepto": concepto,
@@ -181,5 +200,8 @@ def facturarAlquileresView(request):
         "tipos_pago": tipos_pago.values(),
         "pendientes": sum(1 for fila in filas if not fila["facturado"]),
         "sin_producto": not configuracion.producto_alquiler_id,
+        "facturasend_activo": facturasend_activo,
+        "gmail_activo": gmail_configurado(),
+        "url_periodo": f"{request.path}?anio={anio}&mes={mes}",
     }
     return render(request, "alquileres/facturar.html", context=context)

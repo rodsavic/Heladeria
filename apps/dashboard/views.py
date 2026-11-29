@@ -7,6 +7,7 @@ from django.utils import timezone
 import json
 import logging
 from django.contrib.auth.decorators import login_required, user_passes_test
+from apps.ventas.models import SIN_ALQUILERES
 from apps.ventas.views import Venta, VentaDetalle, VentaTipoDePago, TipoPago
 from apps.gastos.models import Gasto
 from .reportes import obtener_datos_reporte, generar_excel, generar_pdf
@@ -47,18 +48,19 @@ def dashboard_data_api(request):
 
         # Filtrar ventas por rango de fechas usando el timestamp completo
         ventas_queryset = Venta.objects.filter(
-            fecha_venta__range=(start_date, end_date)
+            fecha_venta__range=(start_date, end_date), **SIN_ALQUILERES
         )
         gastos_queryset = Gasto.objects.filter(
             fecha__range=(start_date.date(), end_date.date())
         )
 
         # Datos del resumen
+        # Sum devuelve None si el periodo no tiene ventas.
         summary_data = ventas_queryset.aggregate(
-            total_sales=Sum('total_venta') or 0,
-            sales_count=Count('id_venta') or 0,
-            total_iva_10=Sum('total_iva_10') or 0,
-            total_iva_5=Sum('total_iva_5') or 0
+            total_sales=Sum('total_venta'),
+            sales_count=Count('id_venta'),
+            total_iva_10=Sum('total_iva_10'),
+            total_iva_5=Sum('total_iva_5')
         )
         gastos_data = gastos_queryset.aggregate(
             total_expenses=Sum('costo') or 0,
@@ -74,13 +76,13 @@ def dashboard_data_api(request):
 
         return JsonResponse({
             'summary': {
-                'totalSales': float(summary_data['total_sales']),
+                'totalSales': float(summary_data['total_sales'] or 0),
                 'salesCount': summary_data['sales_count'],
-                'totalIVA10': float(summary_data['total_iva_10']),
-                'totalIVA5': float(summary_data['total_iva_5']),
+                'totalIVA10': float(summary_data['total_iva_10'] or 0),
+                'totalIVA5': float(summary_data['total_iva_5'] or 0),
                 'totalExpenses': float(gastos_data['total_expenses'] or 0),
                 'expensesCount': gastos_data['expenses_count'],
-                'netBalance': float(summary_data['total_sales']) - float(gastos_data['total_expenses'] or 0)
+                'netBalance': float(summary_data['total_sales'] or 0) - float(gastos_data['total_expenses'] or 0)
             },
             'salesByPeriod': sales_by_period,
             'expensesByPeriod': expenses_by_period,
@@ -351,7 +353,8 @@ def top_products_api(request):
         # Obtener productos más vendidos
         top_products = VentaDetalle.objects.filter(
             id_venta__fecha_venta__gte=start_date,
-            id_venta__fecha_venta__lte=end_date
+            id_venta__fecha_venta__lte=end_date,
+            id_venta__factura_alquiler__isnull=True,
         ).select_related('id_producto').values(
             'id_producto__nombre'  # Asumiendo que Producto tiene campo 'nombre'
         ).annotate(
@@ -398,7 +401,8 @@ def customer_stats_api(request):
         # Obtener estadísticas por cliente
         customer_stats = Venta.objects.filter(
             fecha_venta__gte=start_date,
-            fecha_venta__lte=end_date
+            fecha_venta__lte=end_date,
+            **SIN_ALQUILERES,
         ).select_related('id_cliente').values(
             'id_cliente__nombre'  # Asumiendo que Cliente tiene campo 'nombre'
         ).annotate(

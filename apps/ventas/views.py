@@ -21,7 +21,7 @@ from apps.factura.models import Factura, facturas_de_ventas
 from apps.productos.models import CategoriaProducto, Producto
 from apps.tipo_pago.models import TipoPago
 from apps.ventas.forms import *
-from apps.ventas.models import VentaTipoDePago, TipoVenta
+from apps.ventas.models import SIN_ALQUILERES, VentaTipoDePago, TipoVenta
 
 
 def _cliente_form_modal():
@@ -159,7 +159,7 @@ def ventasReadView(request, fecha=None):
     else:
         fecha_venta = timezone.localdate()
 
-    ventas = Venta.objects.filter(fecha_venta__date=fecha_venta).order_by('-fecha_venta')
+    ventas = Venta.objects.filter(fecha_venta__date=fecha_venta, **SIN_ALQUILERES).order_by('-fecha_venta')
     # Obtener los id_venta de las ventas filtradas
     ids_ventas = ventas.values_list('id_venta', flat=True)
 
@@ -385,7 +385,7 @@ def ventaDetalleView(request, id_venta):
 
 @login_required(login_url="/")
 def historialDeVentasView(request):
-    ventas_agrupadas = Venta.objects.annotate(fecha=TruncDate('fecha_venta')) \
+    ventas_agrupadas = Venta.objects.filter(**SIN_ALQUILERES).annotate(fecha=TruncDate('fecha_venta')) \
         .values('fecha') \
         .annotate(total_ventas=Sum('total_venta')) \
         .order_by('-fecha')

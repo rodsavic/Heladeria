@@ -167,7 +167,7 @@
 
 {% block content %}
 <div class="ticket-actions">
-    <a href="{% url 'ventas:ventas' %}" class="btn btn-secondary btn-sm">Volver</a>
+    <a href="{{ url_volver }}" class="btn btn-secondary btn-sm">Volver</a>
     <button type="button" class="btn btn-crear btn-sm" onclick="imprimirTicket(80);">Imprimir 80mm</button>
     <button type="button" class="btn btn-limpiar btn-sm" onclick="imprimirTicket(58);">Imprimir 58mm</button>
     {% if facturasend_activo %}

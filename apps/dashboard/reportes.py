@@ -9,7 +9,7 @@ from django.utils import timezone
 
 from apps.factura.models import Factura, facturas_de_ventas
 from apps.gastos.models import Gasto
-from apps.ventas.models import Venta
+from apps.ventas.models import SIN_ALQUILERES, Venta
 
 FORMATO_GS = '#,##0'
 FORMATO_CANT = '#,##0.##'
@@ -82,7 +82,7 @@ def obtener_datos_reporte(desde, hasta):
     fin = timezone.make_aware(datetime.combine(hasta, time.max))
 
     ventas = list(
-        Venta.objects.filter(fecha_venta__range=(inicio, fin))
+        Venta.objects.filter(fecha_venta__range=(inicio, fin), **SIN_ALQUILERES)
         .select_related('id_cliente', 'id_tipo_venta')
         .prefetch_related('ventadetalle_set__id_producto', 'ventatipodepago_set__id_tipo_pago')
         .order_by('fecha_venta', 'id_venta')
