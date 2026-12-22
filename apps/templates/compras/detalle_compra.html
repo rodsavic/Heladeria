@@ -1,0 +1,42 @@
+{% extends "base/base.html" %}
+{% load custom_filters %}
+
+{% block title %}Compra {{ compra.id_compra }}{% endblock %}
+
+{% block body_class %} sidebar-mini {% endblock body_class %}
+
+{% block content %}
+<div class="card" style="width: 100%;">
+    <div class="card-body">
+        <h2 class="card-title">Compra {{ compra.id_compra }} ({{ compra.get_estado_display|lower }})</h2>
+        <a href="{% url 'compras:compras' %}" class="card-link">Volver a la lista de compras</a>
+        <p class="mt-3">
+            {{ compra.fecha_compra|date:"d/m/Y H:i" }} · {{ compra.id_proveedor.nombre }} · Comprobante: {{ compra.nro_comprobante|default:"-" }}
+        </p>
+        <div class="table-responsive">
+            <table class="table table-bordered">
+                <thead class="text-center table-head-color">
+                    <tr>
+                        <th style="color: white;">Producto</th>
+                        <th style="color: white;">Cantidad</th>
+                        <th style="color: white;">Total</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for detalle in detalles %}
+                    <tr>
+                        <td>{{ detalle.id_producto.nombre }}</td>
+                        <td class="text-end">{{ detalle.cantidad_producto|floatformat:"-3" }}</td>
+                        <td class="text-end">Gs. {{ detalle.total_detalle|punto_comma }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <p class="text-end mb-0">
+            IVA 10%: Gs. {{ compra.total_iva_10|punto_comma }} · IVA 5%: Gs. {{ compra.total_iva_5|punto_comma }}<br>
+            <strong>Total: Gs. {{ compra.total_compra|punto_comma }}</strong>
+        </p>
+    </div>
+</div>
+{% endblock %}

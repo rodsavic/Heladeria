@@ -31,6 +31,22 @@
         </li>
         {% endif %}
         {% with usuario_admin=request.user|es_admin %}
+        {% if usuario_admin or perms.caja.view_caja %}
+        <li class="sidebar-item">
+            <a href="{% url 'caja:caja' %}" class="sidebar-link">
+                <i class="bi bi-cash-coin"></i>
+                <span>Caja</span>
+            </a>
+        </li>
+        {% endif %}
+        {% if usuario_admin or perms.compras.view_compra %}
+        <li class="sidebar-item">
+            <a href="{% url 'compras:compras' %}" class="sidebar-link">
+                <i class="bi bi-cart"></i>
+                <span>Compras</span>
+            </a>
+        </li>
+        {% endif %}
         {% if usuario_admin %}
         <li class="sidebar-item">
             <a href="{% url 'dashboard:dashboard' %}" class="sidebar-link">

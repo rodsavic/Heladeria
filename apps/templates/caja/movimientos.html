@@ -1,0 +1,35 @@
+{% load custom_filters %}
+<div class="row g-3 mb-4">
+    <div class="col-md-3"><div class="text-muted">Saldo inicial</div><strong>Gs. {{ caja.saldo_inicial|punto_comma }}</strong></div>
+    <div class="col-md-3"><div class="text-muted">Ventas en efectivo</div><strong>Gs. {{ caja.ventas_en_efectivo|punto_comma }}</strong></div>
+    <div class="col-md-3"><div class="text-muted">Saldo teórico</div><strong>Gs. {{ caja.saldo_teorico|punto_comma }}</strong></div>
+    {% if not caja.abierta %}
+    <div class="col-md-3"><div class="text-muted">Contado / diferencia</div><strong>Gs. {{ caja.saldo_cierre|punto_comma }} / {{ caja.diferencia|punto_comma }}</strong></div>
+    {% endif %}
+</div>
+<div class="table-responsive">
+    <table class="table table-bordered">
+        <thead class="text-center table-head-color">
+            <tr>
+                <th style="color: white;">Fecha</th>
+                <th style="color: white;">Tipo</th>
+                <th style="color: white;">Concepto</th>
+                <th style="color: white;">Monto</th>
+                <th style="color: white;">Usuario</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for movimiento in caja.movimientos.all %}
+            <tr>
+                <td class="text-center">{{ movimiento.fecha|date:"d/m/Y H:i" }}</td>
+                <td class="text-center">{{ movimiento.get_tipo_display }}</td>
+                <td>{{ movimiento.concepto }}</td>
+                <td class="text-end">Gs. {{ movimiento.monto|punto_comma }}</td>
+                <td class="text-center">{{ movimiento.usuario.username }}</td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="5" class="text-center py-4">Sin movimientos registrados.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>

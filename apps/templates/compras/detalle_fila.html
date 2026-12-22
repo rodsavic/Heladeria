@@ -1,0 +1,6 @@
+<div class="row g-2 mb-2 align-items-start" data-fila>
+    <div class="col-md-6">{{ fila.producto }}{% for error in fila.producto.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}</div>
+    <div class="col-4 col-md-2">{{ fila.cantidad }}{% for error in fila.cantidad.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}</div>
+    <div class="col-5 col-md-3">{{ fila.total }}{% for error in fila.total.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}</div>
+    <div class="col-3 col-md-1"><button type="button" class="btn btn-danger btn-sm" data-quitar aria-label="Quitar producto"><i class="bi bi-trash"></i></button></div>
+</div>

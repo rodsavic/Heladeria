@@ -54,3 +54,4 @@ INSERT INTO PRODUCTOS
 Requisitos del cliente.docx
 # variables de entorno locales
 .env
+graphify-out

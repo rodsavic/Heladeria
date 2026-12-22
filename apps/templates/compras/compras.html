@@ -1,0 +1,61 @@
+{% extends "base/base.html" %}
+{% load custom_filters %}
+
+{% block title %}Compras{% endblock %}
+
+{% block body_class %} sidebar-mini {% endblock body_class %}
+
+{% block content %}
+<div class="card" style="width: 100%;">
+    <div class="card-body">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <div>
+                <h1 class="mb-1">Compras a proveedores</h1>
+                <p class="text-muted mb-0">Registrar una compra no modifica el stock de los productos.</p>
+            </div>
+            {% if puede_crear %}
+            <a class="btn btn-crear btn-sm" href="{% url 'compras:crear_compra' %}"><i class="bi bi-plus-circle"></i> Registrar compra</a>
+            {% endif %}
+        </div>
+        <div class="table-responsive">
+            <table class="table table-bordered">
+                <thead class="text-center table-head-color">
+                    <tr>
+                        <th style="color: white;">Fecha</th>
+                        <th style="color: white;">Proveedor</th>
+                        <th style="color: white;">Comprobante</th>
+                        <th style="color: white;">Total</th>
+                        <th style="color: white;">Estado</th>
+                        <th style="color: white;">Operaciones</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for compra in items_page %}
+                    <tr>
+                        <td class="text-center">{{ compra.fecha_compra|date:"d/m/Y H:i" }}</td>
+                        <td>{{ compra.id_proveedor.nombre }}</td>
+                        <td class="text-center">{{ compra.nro_comprobante|default:"-" }}</td>
+                        <td class="text-end">Gs. {{ compra.total_compra|punto_comma }}</td>
+                        <td class="text-center">{{ compra.get_estado_display }}</td>
+                        <td class="text-center">
+                            <div class="d-flex flex-wrap justify-content-center gap-2">
+                                <a href="{% url 'compras:detalle' compra.id_compra %}" class="btn btn-primary btn-sm" aria-label="Ver compra"><i class="bi bi-eye"></i></a>
+                                {% if puede_anular and compra.estado == compra.ESTADO_REGISTRADA %}
+                                <form method="post" action="{% url 'compras:anular_compra' compra.id_compra %}" data-confirm="¿Anular esta compra?">
+                                    {% csrf_token %}
+                                    <button type="submit" class="btn btn-danger btn-sm">Anular</button>
+                                </form>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="6" class="text-center py-4">Todavía no hay compras registradas.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% if items_page.paginator.num_pages > 1 %}{% include "base/pagination.html" %}{% endif %}
+    </div>
+</div>
+{% endblock %}
