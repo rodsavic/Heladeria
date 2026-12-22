@@ -1,6 +1,7 @@
 import logging
 
 from django.contrib.auth.decorators import login_required, permission_required
+from django.db import IntegrityError, transaction
 from django.views.decorators.http import require_POST
 from django.shortcuts import get_object_or_404, render, redirect
 from django.contrib import messages
@@ -100,6 +101,11 @@ def proveedorUpdateView(request, id_proveedor):
 @require_POST
 def proveedorDeleteView(request, id_proveedor):
     proveedor = get_object_or_404(Proveedor, pk=id_proveedor)
-    proveedor.delete()
+    try:
+        with transaction.atomic():
+            proveedor.delete()
+    except IntegrityError:  # incluye ProtectedError
+        messages.error(request, 'No se puede eliminar el proveedor porque tiene operaciones registradas.')
+        return redirect('proveedores:proveedores')
     messages.success(request,"Proveedor eliminado correctamente")
     return redirect('proveedores:proveedores')   

@@ -21,10 +21,11 @@ class UsuarioForm(forms.ModelForm):
 
     class Meta:
         model = User
-        fields = ['first_name', 'last_name', 'username', 'email', 'telefono', 'cargo', 'direccion', 'fecha_nacimiento']
+        fields = ['first_name', 'last_name', 'documento', 'username', 'email', 'telefono', 'cargo', 'direccion', 'fecha_nacimiento']
         labels = {
             'first_name': 'Nombre',
             'last_name': 'Apellido',
+            'documento': 'Documento (CI)',
             'username': 'Username',
             'email': 'Correo',
             'telefono': 'Teléfono',
@@ -35,6 +36,7 @@ class UsuarioForm(forms.ModelForm):
         widgets = {
             'first_name': forms.TextInput(attrs={'class': 'form-control'}),
             'last_name': forms.TextInput(attrs={'class': 'form-control'}),
+            'documento': forms.TextInput(attrs={'class': 'form-control'}),
             'username': forms.TextInput(attrs={'class': 'form-control', 'autocomplete': 'off'}),
             'email': forms.EmailInput(attrs={'class': 'form-control'}),
             'telefono': forms.TextInput(attrs={'class': 'form-control'}),

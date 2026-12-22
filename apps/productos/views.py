@@ -1,6 +1,7 @@
 import logging
 
 from django.contrib.auth.decorators import login_required, permission_required
+from django.db import IntegrityError, transaction
 from django.views.decorators.http import require_POST
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, render,redirect
@@ -120,7 +121,12 @@ def ProductoUpdateView(request, id_producto):
 @require_POST
 def productoDeleteView(request, id_producto):
     producto = get_object_or_404(Producto, pk=id_producto)
-    producto.delete()
+    try:
+        with transaction.atomic():
+            producto.delete()
+    except IntegrityError:  # incluye ProtectedError
+        messages.error(request, 'No se puede eliminar el producto porque tiene operaciones registradas.')
+        return redirect('productos:productos')
     messages.success(request,"Producto eliminado correctamente")
     return redirect('productos:productos')
 

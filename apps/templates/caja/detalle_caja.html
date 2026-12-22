@@ -1,0 +1,19 @@
+{% extends "base/base.html" %}
+
+{% block title %}Caja {{ caja.id_caja }}{% endblock %}
+
+{% block body_class %} sidebar-mini {% endblock body_class %}
+
+{% block content %}
+<div class="card" style="width: 100%;">
+    <div class="card-body">
+        <h2 class="card-title">Caja {{ caja.id_caja }} ({{ caja.get_estado_display|lower }})</h2>
+        <a href="{% url 'caja:caja' %}" class="card-link">Volver a la caja</a>
+        <p class="mt-3">
+            Abierta por {{ caja.usuario.username }} el {{ caja.fecha_apertura|date:"d/m/Y H:i" }}{% if caja.fecha_cierre %}, cerrada el {{ caja.fecha_cierre|date:"d/m/Y H:i" }}{% endif %}.
+            {% if caja.observaciones %}<br>Observaciones: {{ caja.observaciones }}{% endif %}
+        </p>
+        {% include "caja/movimientos.html" %}
+    </div>
+</div>
+{% endblock %}

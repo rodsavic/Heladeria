@@ -80,6 +80,8 @@ LOCAL_APPS = [
     'apps.productos',
     'apps.proveedores',
     'apps.gastos',
+    'apps.caja',
+    'apps.compras',
     'apps.alquileres',
     'apps.tipo_pago',
     'apps.usuarios',

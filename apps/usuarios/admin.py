@@ -9,7 +9,7 @@ from apps.usuarios.models import *
 class UsuarioAdmin(UserAdmin):
     # UserAdmin maneja la contrasena con hash; un ModelAdmin comun la guardaria en texto plano.
     fieldsets = UserAdmin.fieldsets + (
-        ('Datos adicionales', {'fields': ('telefono', 'direccion', 'fecha_nacimiento', 'cargo')}),
+        ('Datos adicionales', {'fields': ('documento', 'telefono', 'direccion', 'fecha_nacimiento', 'cargo')}),
     )
 
 

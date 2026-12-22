@@ -33,6 +33,7 @@ class Usuario(models.Model):
     '''
 
 class User(AbstractUser):
+    documento = models.CharField(max_length=20, null=True, blank=True)
     telefono = models.CharField(max_length=20, null=True, blank=True)
     direccion = models.CharField(max_length=255, null=True, blank=True)
     fecha_nacimiento = models.DateField(null=True, blank=True)

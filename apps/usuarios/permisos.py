@@ -20,6 +20,8 @@ NOMBRES_MODULO = {
     'inventario': 'Inventario',
     'proveedores': 'Proveedores',
     'gastos': 'Gastos',
+    'caja': 'Caja',
+    'compras': 'Compras',
     'factura': 'Facturación',
     'alquileres': 'Alquileres',
     'tipo_pago': 'Tipos de pago',
