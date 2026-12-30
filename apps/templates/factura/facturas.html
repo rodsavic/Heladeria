@@ -1,0 +1,212 @@
+{% extends "base/base.html" %}
+{% load custom_filters %}
+
+{% block title %}Facturas{% endblock %}
+
+{% block body_class %} sidebar-mini {% endblock body_class %}
+
+{% block content %}
+<div class="card" style="width: 100%;">
+    <div class="card-body">
+        <div class="mb-3">
+            <h1 class="mb-1">Facturas emitidas</h1>
+            <p class="text-muted mb-0">{{ items_page.paginator.count }} factura{{ items_page.paginator.count|pluralize }} de ventas y alquileres.</p>
+        </div>
+
+        <form method="get" class="row g-3 mb-4">
+            <div class="col-md-4">
+                <label for="id_buscar" class="form-label">Buscar</label>
+                <input type="text" id="id_buscar" name="buscar" value="{{ buscar }}" class="form-control" placeholder="N° de factura, cliente o documento">
+            </div>
+            <div class="col-md-2">
+                <label for="id_estado" class="form-label">Estado</label>
+                <select id="id_estado" name="estado" class="form-select">
+                    <option value="">Todos</option>
+                    {% for valor, nombre in estados %}
+                    <option value="{{ valor }}" {% if valor == estado %}selected{% endif %}>{{ nombre }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label for="id_estado_sifen" class="form-label">Estado SIFEN</label>
+                <select id="id_estado_sifen" name="estado_sifen" class="form-select">
+                    <option value="">Todos</option>
+                    {% for valor, nombre in estados_sifen %}
+                    <option value="{{ valor }}" {% if valor == estado_sifen %}selected{% endif %}>{% if valor == '-1' %}No enviada{% else %}{{ nombre }}{% endif %}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label for="id_fecha_desde" class="form-label">Fecha desde</label>
+                <input type="date" id="id_fecha_desde" name="fecha_desde" value="{{ fecha_desde }}" class="form-control">
+            </div>
+            <div class="col-md-2">
+                <label for="id_fecha_hasta" class="form-label">Fecha hasta</label>
+                <input type="date" id="id_fecha_hasta" name="fecha_hasta" value="{{ fecha_hasta }}" class="form-control">
+            </div>
+            <div class="col-12 d-flex flex-wrap gap-2">
+                <button type="submit" class="btn btn-crear btn-sm">
+                    <i class="bi bi-funnel"></i> Filtrar
+                </button>
+                <a href="{% url 'factura:facturas' %}" class="btn btn-limpiar btn-sm">Limpiar</a>
+            </div>
+        </form>
+
+        <div class="table-responsive" style="overflow-x: auto;">
+            <table class="table table-bordered">
+                <thead class="text-center table-head-color">
+                    <tr>
+                        <th style="color: white;">N° factura</th>
+                        <th style="color: white;">Fecha</th>
+                        <th style="color: white;">Cliente</th>
+                        <th style="color: white;">Total</th>
+                        <th style="color: white;">Estado</th>
+                        <th style="color: white;">SIFEN</th>
+                        <th style="color: white;">Acciones</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for factura in items_page %}
+                    <tr>
+                        <td class="text-center text-nowrap">
+                            {{ factura.nro_factura }}
+                            {% if factura.es_agrupada %}<div class="text-muted small">Agrupa {{ factura.get_ventas|length }} ventas</div>{% endif %}
+                        </td>
+                        <td class="text-center text-nowrap">{{ factura.fecha_emision|date:"d/m/Y H:i" }}</td>
+                        <td>
+                            {{ factura.cliente.nombre }} {{ factura.cliente.apellido }}
+                            <div class="text-muted small">{{ factura.cliente.documento }}</div>
+                        </td>
+                        <td class="text-end text-nowrap">Gs. {{ factura.total|punto_comma }}</td>
+                        <td class="text-center">
+                            {% if factura.estado == 'ANULADA' %}
+                            <span class="badge bg-danger">Anulada</span>
+                            {% if factura.fecha_anulacion %}<div class="text-muted small text-nowrap">{{ factura.fecha_anulacion|date:"d/m/Y H:i" }}</div>{% endif %}
+                            {% else %}
+                            <span class="badge bg-success">{{ factura.get_estado_display }}</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-center">
+                            {% if not factura.cdc %}
+                            <span class="badge bg-secondary">No enviada</span>
+                            {% else %}
+                            <span class="badge {% if factura.sifen_aprobado %}bg-primary{% elif factura.sifen_pendiente %}bg-warning text-dark{% else %}bg-danger{% endif %}">{{ factura.get_estado_sifen_display }}</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-center">
+                            <div class="d-flex justify-content-center gap-1">
+                                <a href="{% url 'factura:detalle_factura' factura.id_factura %}?next={{ url_actual|urlencode:'' }}"
+                                   class="btn btn-secondary btn-sm" title="Ver factura">
+                                    <i class="bi bi-file-earmark-text"></i>
+                                </a>
+                                {% if facturasend_activo and factura.cdc %}
+                                <a href="{% url 'factura:kude_factura' factura.id_factura %}" target="_blank" class="btn btn-crear btn-sm" title="Ver KuDE (PDF)">
+                                    <i class="bi bi-filetype-pdf"></i>
+                                </a>
+                                {% endif %}
+                                {% if factura.puede_enviar_correo %}
+                                <button type="button" class="btn btn-limpiar btn-sm btn-correo" title="Enviar por correo"
+                                        data-bs-toggle="modal" data-bs-target="#modalCorreo"
+                                        data-nro="{{ factura.nro_factura }}"
+                                        data-correo="{{ factura.cliente.correo|default:'' }}"
+                                        data-url="{% url 'factura:reenviar_email_factura' factura.id_factura %}"
+                                        data-url-gmail="{% url 'factura:enviar_email_gmail_factura' factura.id_factura %}">
+                                    <i class="bi bi-envelope"></i>
+                                </button>
+                                {% elif factura.estado == 'EMITIDA' %}
+                                <span title="Solo se envían por correo facturas aprobadas por SIFEN">
+                                    <button type="button" class="btn btn-limpiar btn-sm" disabled><i class="bi bi-envelope"></i></button>
+                                </span>
+                                {% endif %}
+                                {% if factura.estado == 'EMITIDA' %}
+                                <form method="post" action="{% url 'factura:anular_factura' factura.id_venta_id %}"
+                                      data-confirm="¿Deseas anular la factura {{ factura.nro_factura }}?{% if factura.es_agrupada %} Agrupa varias ventas: se anulará para todas ellas.{% endif %}">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="next" value="{{ url_actual }}">
+                                    <button type="submit" class="btn btn-cancelar btn-sm" title="Anular factura">
+                                        <i class="bi bi-file-earmark-x"></i>
+                                    </button>
+                                </form>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="7" class="text-center py-4">No se encontraron facturas con los filtros aplicados.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        {% if items_page.paginator.num_pages > 1 %}
+        <nav aria-label="Paginación de facturas">
+            <ul class="pagination justify-content-center mt-4">
+                {% if items_page.has_previous %}
+                <li class="page-item">
+                    <a class="page-link" href="?{% if querystring %}{{ querystring }}&{% endif %}page={{ items_page.previous_page_number }}">Anterior</a>
+                </li>
+                {% endif %}
+
+                {% for i in items_page.paginator|elided_page_range:items_page.number %}
+                {% if i == items_page.paginator.ELLIPSIS %}
+                <li class="page-item disabled"><span class="page-link">{{ i }}</span></li>
+                {% elif i == items_page.number %}
+                <li class="page-item active"><a class="page-link" href="#">{{ i }}</a></li>
+                {% else %}
+                <li class="page-item">
+                    <a class="page-link" href="?{% if querystring %}{{ querystring }}&{% endif %}page={{ i }}">{{ i }}</a>
+                </li>
+                {% endif %}
+                {% endfor %}
+
+                {% if items_page.has_next %}
+                <li class="page-item">
+                    <a class="page-link" href="?{% if querystring %}{{ querystring }}&{% endif %}page={{ items_page.next_page_number }}">Siguiente</a>
+                </li>
+                {% endif %}
+            </ul>
+        </nav>
+        {% endif %}
+    </div>
+</div>
+
+<div class="modal fade" id="modalCorreo" tabindex="-1" aria-labelledby="modalCorreoTitulo" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form method="post" class="modal-content" id="formCorreo">
+            {% csrf_token %}
+            <input type="hidden" name="next" value="{{ url_actual }}">
+            <div class="modal-header">
+                <h5 class="modal-title" id="modalCorreoTitulo">Enviar factura <span id="correoNro"></span></h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">
+                <label for="correoEmail" class="form-label">Destino</label>
+                <input type="text" class="form-control" name="email" id="correoEmail" required
+                       placeholder="cliente@correo.com, copia@correo.com">
+                <div class="form-text">Puedes indicar varias direcciones separadas por coma.</div>
+            </div>
+            <div class="modal-footer">
+                {% if gmail_activo %}
+                <button type="submit" class="btn btn-secondary btn-sm" id="correoGmail"
+                        title="Envía el KuDE y el XML desde la cuenta de Gmail propia, sin usar el correo de FacturaSend">
+                    Enviar por Gmail (respaldo)
+                </button>
+                {% endif %}
+                <button type="submit" class="btn btn-crear btn-sm">Enviar por correo</button>
+            </div>
+        </form>
+    </div>
+</div>
+<script>
+    document.getElementById('modalCorreo').addEventListener('show.bs.modal', function (event) {
+        const datos = event.relatedTarget.dataset;
+        const gmail = document.getElementById('correoGmail');
+        document.getElementById('correoNro').textContent = datos.nro;
+        document.getElementById('correoEmail').value = datos.correo;
+        document.getElementById('formCorreo').action = datos.url;
+        if (gmail) gmail.formAction = datos.urlGmail;
+    });
+</script>
+{% endblock %}

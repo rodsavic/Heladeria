@@ -84,3 +84,18 @@ class VentaTipoDePago(models.Model):
 # desde Alquileres > Facturar: no forman parte del listado de ventas ni de los
 # totales del dashboard.
 SIN_ALQUILERES = {'factura_alquiler__isnull': True}
+
+
+class VentaSincronizada(models.Model):
+    """Codigo unico de cada venta enviada por la app de escritorio. Si la conexion
+    se corta justo al guardar, el escritorio la reenvia con el mismo codigo y no
+    se registra dos veces. id_venta no es ForeignKey a proposito: una venta que se
+    elimina desde la web no debe poder volver a cargarse desde el escritorio."""
+    codigo = models.CharField(max_length=36, primary_key=True)
+    id_venta = models.BigIntegerField(db_column='id_venta')
+    fecha = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'ventas_sincronizadas'
+        verbose_name = 'Venta sincronizada'
+        verbose_name_plural = 'Ventas sincronizadas'

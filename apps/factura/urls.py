@@ -7,6 +7,7 @@ from apps.factura.views import (
     emitirFacturaAgrupadaView,
     emitirFacturaView,
     enviarEmailGmailFacturaView,
+    facturasReadView,
     kudeFacturaView,
     reenviarEmailFacturaView,
     reenviarFacturaView,
@@ -15,6 +16,7 @@ from apps.factura.views import (
 app_name = 'factura'
 
 urlpatterns = [
+    path('', facturasReadView, name='facturas'),
     path('emitir/<int:id_venta>/', emitirFacturaView, name='emitir_factura'),
     path('emitir-agrupada/', emitirFacturaAgrupadaView, name='emitir_factura_agrupada'),
     path('anular/<int:id_venta>/', anularFacturaView, name='anular_factura'),

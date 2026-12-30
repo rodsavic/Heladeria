@@ -265,3 +265,97 @@ class FacturaAgrupadaTest(TestCase):
         respuesta = self.client.post('/factura/emitir-agrupada/', {'ventas': [self.ventas[0].id_venta]})
         self.assertEqual(Factura.objects.count(), 0)
         self.assertEqual(respuesta.status_code, 302)
+
+
+@override_settings(EMAIL_HOST_USER='')
+class ListadoFacturasTest(TestCase):
+    URL = '/factura/'
+
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+        from django.contrib.auth.models import Group
+
+        patch = mock.patch.object(
+            ConfiguracionEmpresa, 'facturasend_api_key', new_callable=mock.PropertyMock, return_value='clave',
+        )
+        patch.start()
+        self.addCleanup(patch.stop)
+        ConfiguracionEmpresa.objects.create(
+            nombre_empresa='Empresa', ruc='80000000-1', direccion='Asunción', nro_timbrado='12345678',
+            vigencia_timbrado_desde=date(2026, 1, 1), facturasend_url='https://api.facturasend.com.py/tenant',
+        )
+        self.juan = Cliente.objects.create(documento='111', nombre='Juan', apellido='Pérez', correo='j@c.com', celular='')
+        self.ana = Cliente.objects.create(documento='222', nombre='Ana', apellido='Gómez', correo='', celular='')
+        self.aprobada = self._factura('001-001-0000001', cdc=CDC, estado_sifen=Factura.ESTADO_SIFEN_APROBADO)
+        self.no_enviada = self._factura('001-001-0000002', id_cliente=self.ana)
+        self.anulada = self._factura('001-001-0000003', estado=Factura.ESTADO_ANULADA)
+
+        # Sin permisos propios: el grupo ADMIN alcanza.
+        self.admin = get_user_model().objects.create_user('jefa', password='clave')
+        self.admin.groups.add(Group.objects.get_or_create(name='ADMIN')[0])
+        self.vendedor = get_user_model().objects.create_user('vendedor', password='clave')
+        self.client.force_login(self.admin)
+
+    def _factura(self, nro, **campos):
+        venta = Venta.objects.create(
+            total_iva_10=1_000, total_iva_5=0, total_venta=11_000, usuario_creacion=1, id_cliente=self.juan,
+        )
+        return Factura.objects.create(nro_factura=nro, id_venta=venta, **campos)
+
+    def _nros(self, **filtros):
+        return {f.nro_factura[-1] for f in self.client.get(self.URL, filtros).context['items_page']}
+
+    def test_solo_admin(self):
+        self.client.force_login(self.vendedor)
+        self.assertEqual(self.client.get(self.URL).status_code, 302)
+        self.client.logout()
+        self.assertEqual(self.client.get(self.URL).status_code, 302)
+
+    def test_lista_todas_y_ofrece_acciones_segun_estado(self):
+        respuesta = self.client.get(self.URL)
+        self.assertEqual(self._nros(), {'1', '2', '3'})
+        self.assertContains(respuesta, 'class="btn btn-limpiar btn-sm btn-correo"', count=1)
+        self.assertContains(respuesta, f'/factura/email/{self.aprobada.id_factura}/')
+        self.assertContains(respuesta, 'title="Anular factura"', count=2)
+        self.assertContains(respuesta, 'title="Ver factura"', count=3)
+
+    def test_filtros(self):
+        self.assertEqual(self._nros(estado='ANULADA'), {'3'})
+        self.assertEqual(self._nros(estado_sifen='2'), {'1'})
+        self.assertEqual(self._nros(buscar='0000002'), {'2'})
+        # Se busca por el receptor de la factura, no por el cliente de la venta.
+        self.assertEqual(self._nros(buscar='Ana'), {'2'})
+        self.assertEqual(self._nros(buscar='Juan'), {'1', '3'})
+        self.assertEqual(self._nros(fecha_hasta='2000-01-01'), set())
+        self.assertEqual(self._nros(estado='x', estado_sifen='x', fecha_desde='x'), {'1', '2', '3'})
+
+    def test_total_de_agrupadas_sin_consultas_por_fila(self):
+        otra = self._factura('001-001-0000004')
+        otra.ventas.set([otra.id_venta, self.anulada.id_venta])
+        with self.assertNumQueries(2):
+            facturas = list(Factura.objects.select_related('id_venta').prefetch_related('ventas'))
+            totales = {f.nro_factura[-1]: f.total for f in facturas}
+        self.assertEqual(totales, {'1': 11_000, '2': 11_000, '3': 11_000, '4': 22_000})
+
+    def test_anular_vuelve_al_listado(self):
+        volver = '/factura/?estado=EMITIDA'
+        with mock.patch('apps.factura.views.inutilizar_numero', return_value=(True, '')):
+            respuesta = self.client.post(
+                f'/factura/anular/{self.no_enviada.id_venta_id}/', {'next': volver},
+            )
+        self.assertRedirects(respuesta, volver)
+        self.no_enviada.refresh_from_db()
+        self.assertEqual(self.no_enviada.estado, Factura.ESTADO_ANULADA)
+
+    def test_enviar_correo_vuelve_al_listado(self):
+        with mock.patch('apps.factura.views.reenviar_email', return_value=(True, 'ok')) as reenviar:
+            respuesta = self.client.post(
+                f'/factura/email/{self.aprobada.id_factura}/', {'next': self.URL, 'email': 'x@y.com'},
+            )
+        self.assertRedirects(respuesta, self.URL)
+        self.assertEqual(reenviar.call_args.args[2], 'x@y.com')
+
+    def test_detalle_vuelve_al_listado(self):
+        url = f'/factura/detalle/{self.aprobada.id_factura}/'
+        self.assertEqual(self.client.get(url, {'next': self.URL}).context['url_volver'], self.URL)
+        self.assertEqual(self.client.get(url, {'next': 'https://malo.com'}).context['url_volver'], '/ventas/')
