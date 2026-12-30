@@ -175,7 +175,7 @@
         <a href="{% url 'factura:kude_factura' factura.id_factura %}" target="_blank" class="btn btn-crear btn-sm">Ver KuDE</a>
         {% endif %}
         {% if sifen_aprobado and not ver_correos %}
-        <a href="?correos=1#correos" class="btn btn-secondary btn-sm">Correos</a>
+        <a href="?correos=1&next={{ url_volver|urlencode:'' }}#correos" class="btn btn-secondary btn-sm">Correos</a>
         {% endif %}
         {% if sifen_pendiente and factura.cdc %}
         <a href="{% url 'factura:actualizar_estado_factura' factura.id_factura %}" class="btn btn-secondary btn-sm">Actualizar estado SIFEN</a>

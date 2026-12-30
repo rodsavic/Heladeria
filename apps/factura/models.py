@@ -131,7 +131,8 @@ class Factura(models.Model):
     def get_ventas(self):
         """Ventas que cubre la factura, de la mas antigua a la mas reciente."""
         if not hasattr(self, '_ventas_cache'):
-            agrupadas = list(self.ventas.order_by('fecha_venta', 'id_venta')) if self.pk else []
+            # Se ordena en Python para aprovechar el prefetch_related de los listados.
+            agrupadas = sorted(self.ventas.all(), key=lambda v: (v.fecha_venta, v.id_venta)) if self.pk else []
             self._ventas_cache = agrupadas or [self.id_venta]
         return self._ventas_cache
 

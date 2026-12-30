@@ -65,6 +65,11 @@
             <ul id="adm" class="sidebar-dropdown list-unstyled collapse">
                 {% if usuario_admin %}
                 <li class="sidebar-item">
+                    <a href="{% url 'factura:facturas' %}" class="sidebar-link">
+                        <span>Facturas</span>
+                    </a>
+                </li>
+                <li class="sidebar-item">
                     <a href="{% url 'usuarios:usuarios' %}" class="sidebar-link">
                         <span>Usuarios</span>
                     </a>

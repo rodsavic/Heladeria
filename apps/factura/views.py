@@ -2,8 +2,10 @@ from datetime import datetime
 from urllib.parse import urlencode
 
 from django.contrib import messages
-from django.contrib.auth.decorators import login_required, permission_required
+from django.contrib.auth.decorators import login_required
+from django.core.paginator import Paginator
 from django.db import transaction
+from django.db.models import Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -29,6 +31,7 @@ from apps.factura.facturasend_service import (
 )
 from apps.factura.lineas import lineas_factura
 from apps.factura.models import Factura, facturas_de_ventas
+from apps.usuarios.acceso import admin_required, permiso_o_admin
 from apps.ventas.models import Venta, VentaTipoDePago
 
 
@@ -183,8 +186,78 @@ def _configuracion_facturasend():
     return None
 
 
+def _fecha_filtro(request, campo, etiqueta):
+    """Devuelve (texto, date | None) del filtro de fecha recibido por GET."""
+    texto = request.GET.get(campo, '').strip()
+    if not texto:
+        return '', None
+    try:
+        return texto, datetime.strptime(texto, '%Y-%m-%d').date()
+    except ValueError:
+        messages.error(request, f'La fecha {etiqueta} no es válida.')
+        return '', None
+
+
 @login_required(login_url='/')
-@permission_required("factura.change_factura", login_url="/")
+@admin_required
+def facturasReadView(request):
+    """Listado de todas las facturas (ventas y alquileres) con sus estados."""
+    buscar = request.GET.get('buscar', '').strip()
+    estado = request.GET.get('estado', '')
+    estado_sifen = request.GET.get('estado_sifen', '')
+    fecha_desde, desde = _fecha_filtro(request, 'fecha_desde', 'desde')
+    fecha_hasta, hasta = _fecha_filtro(request, 'fecha_hasta', 'hasta')
+
+    facturas = Factura.objects.select_related('id_cliente', 'id_venta__id_cliente').prefetch_related('ventas')
+    if buscar:
+        # El receptor es el cliente elegido al facturar o, si no hay, el de la venta.
+        del_receptor = Q()
+        for campo in ('nombre', 'apellido', 'documento'):
+            del_receptor |= Q(**{f'id_cliente__{campo}__icontains': buscar})
+            del_receptor |= Q(**{'id_cliente__isnull': True, f'id_venta__id_cliente__{campo}__icontains': buscar})
+        facturas = facturas.filter(Q(nro_factura__icontains=buscar) | del_receptor)
+    if estado in dict(Factura.ESTADOS):
+        facturas = facturas.filter(estado=estado)
+    if estado_sifen in {str(codigo) for codigo, _ in Factura.ESTADOS_SIFEN}:
+        facturas = facturas.filter(estado_sifen=int(estado_sifen))
+    if desde:
+        facturas = facturas.filter(fecha_emision__date__gte=desde)
+    if hasta:
+        facturas = facturas.filter(fecha_emision__date__lte=hasta)
+    facturas = facturas.order_by('-fecha_emision', '-id_factura')
+
+    facturasend_activo = _configuracion_facturasend() is not None
+    items_page = Paginator(facturas, 20).get_page(request.GET.get('page'))
+    for factura in items_page:
+        factura.sifen_aprobado = factura.estado_sifen in ESTADOS_SIFEN_APROBADOS
+        factura.sifen_pendiente = factura.estado_sifen in ESTADOS_SIFEN_PENDIENTES
+        factura.puede_enviar_correo = bool(
+            facturasend_activo and factura.cdc and factura.sifen_aprobado
+            and factura.estado == Factura.ESTADO_EMITIDA
+        )
+
+    filtros = request.GET.copy()
+    filtros.pop('page', None)
+
+    context = {
+        'items_page': items_page,
+        'buscar': buscar,
+        'estado': estado,
+        'estados': Factura.ESTADOS,
+        'estado_sifen': estado_sifen,
+        'estados_sifen': [(str(codigo), nombre) for codigo, nombre in Factura.ESTADOS_SIFEN],
+        'fecha_desde': fecha_desde,
+        'fecha_hasta': fecha_hasta,
+        'querystring': filtros.urlencode(),
+        'url_actual': request.get_full_path(),
+        'facturasend_activo': facturasend_activo,
+        'gmail_activo': gmail_configurado(),
+    }
+    return render(request, 'factura/facturas.html', context=context)
+
+
+@login_required(login_url='/')
+@permiso_o_admin('factura.change_factura')
 @require_POST
 def anularFacturaView(request, id_venta):
     venta = get_object_or_404(Venta, id_venta=id_venta)
@@ -364,6 +437,7 @@ def detalleFacturaView(request, id_factura):
     if factura_alquiler:
         periodo = factura_alquiler.periodo
         url_volver = f"{reverse('alquileres:facturar')}?anio={periodo.year}&mes={periodo.month}"
+    url_volver = _url_retorno(request, url_volver)
 
     context = {
         'url_volver': url_volver,
